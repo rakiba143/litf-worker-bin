@@ -1,0 +1,50 @@
+#!/bin/bash
+# start.sh — litf-api Render worker startup
+# Proxy config: set LITF_PROXY_HOST (and optionally PORT/USER/PASS) in Render env vars
+# Multiple proxies: set LITF_PROXIES_JSON = full JSON array string
+
+export LITF_BIND="0.0.0.0:${PORT:-8080}"
+
+# ── Build config.local.json from env vars ─────────────────────────────────────
+if [ -n "$LITF_PROXIES_JSON" ]; then
+  # Admin passed full proxies array as JSON string
+  # e.g. LITF_PROXIES_JSON = [{"enabled":true,"type":"http_connect","host":"p1.example","port":8080,"username":"u","password":"p"}]
+  cat > config.local.json <<EOF
+{
+  "proxies": $LITF_PROXIES_JSON
+}
+EOF
+  echo "[worker] Proxy config loaded from LITF_PROXIES_JSON"
+
+elif [ -n "$LITF_PROXY_HOST" ]; then
+  # Single proxy via individual env vars
+  PORT_VAL=${LITF_PROXY_PORT:-8080}
+  USER_VAL=${LITF_PROXY_USER:-}
+  PASS_VAL=${LITF_PROXY_PASS:-}
+  cat > config.local.json <<EOF
+{
+  "proxies": [
+    {
+      "enabled": true,
+      "type": "http_connect",
+      "host": "$LITF_PROXY_HOST",
+      "port": $PORT_VAL,
+      "username": "$USER_VAL",
+      "password": "$PASS_VAL"
+    }
+  ]
+}
+EOF
+  echo "[worker] Single proxy: $LITF_PROXY_HOST:$PORT_VAL"
+
+else
+  # No proxy — direct connection
+  echo '{}' > config.local.json
+  echo "[worker] No proxy configured — direct connection"
+fi
+
+echo "[worker] Starting litf-api on $LITF_BIND"
+if [ -x "./litf-worker" ]; then
+  exec ./litf-worker
+fi
+exec ./target/release/litf-api
