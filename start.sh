@@ -4,6 +4,7 @@
 # Multiple proxies: set LITF_PROXIES_JSON = full JSON array string
 
 export LITF_BIND="0.0.0.0:${PORT:-8080}"
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 
 # ── Build config.local.json from env vars ─────────────────────────────────────
 if [ -n "$LITF_PROXIES_JSON" ]; then
