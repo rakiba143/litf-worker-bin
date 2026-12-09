@@ -44,8 +44,33 @@ else
   echo "[worker] No proxy configured — direct connection"
 fi
 
-echo "[worker] Starting litf-api on $LITF_BIND"
+RUST_BIN="./target/release/litf-api"
 if [ -x "./litf-worker" ]; then
-  exec ./litf-worker
+  RUST_BIN="./litf-worker"
 fi
-exec ./target/release/litf-api
+
+if [ -f "./worker_gateway.py" ] && command -v python3 >/dev/null 2>&1; then
+  EXT_PORT="${PORT:-8080}"
+  export LITF_BIND="127.0.0.1:8085"
+  export WORKER_INTERNAL_URL="http://127.0.0.1:8085"
+  export PORT="$EXT_PORT"
+  echo "[worker] Starting Rust worker on $LITF_BIND and gateway on 0.0.0.0:$EXT_PORT"
+  "$RUST_BIN" &
+  RUST_PID=$!
+  trap 'kill "$RUST_PID" 2>/dev/null || true' TERM INT
+  for _ in $(seq 1 30); do
+    if python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8085/health', timeout=1)" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.25
+  done
+  python3 -u ./worker_gateway.py &
+  GW_PID=$!
+  wait "$GW_PID"
+  STATUS=$?
+  kill "$RUST_PID" 2>/dev/null || true
+  exit "$STATUS"
+fi
+
+echo "[worker] Starting litf-api on $LITF_BIND"
+exec "$RUST_BIN"
